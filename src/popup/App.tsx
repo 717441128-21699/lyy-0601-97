@@ -33,14 +33,20 @@ const App: React.FC = () => {
   }, []);
 
   const openOptions = (tab?: string) => {
+    const targetTab = tab || 'budget';
     if (typeof chrome !== 'undefined' && chrome.runtime) {
       chrome.runtime.openOptionsPage(() => {
-        if (tab) {
-          localStorage.setItem('activeTab', tab);
-        }
+        localStorage.setItem('activeTab', targetTab);
+        setTimeout(() => {
+          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+            if (tabs[0]?.id) {
+              chrome.tabs.update(tabs[0].id, { url: `options/index.html#${targetTab}` });
+            }
+          });
+        }, 100);
       });
     } else {
-      window.open(`options/index.html${tab ? `#${tab}` : ''}`, '_blank');
+      window.open(`options/index.html#${targetTab}`, '_blank');
     }
   };
 

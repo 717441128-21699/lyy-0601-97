@@ -1,12 +1,47 @@
 import { parseProductPage, detectProductPage } from '../shared/utils/parser';
 import { formatCurrency } from '../shared/utils/calculator';
 import type { Category } from '../shared/types';
+import { getCategoryInfo } from '../shared/constants/categories';
 
 let floatingPanel: HTMLElement | null = null;
 let currentProduct: ReturnType<typeof parseProductPage> | null = null;
+let currentCategory: Category = 'other';
 
-function injectFloatingPanel() {
+function checkBudgetWithCategory(category: Category) {
+  if (!currentProduct?.price) return;
+  
+  chrome.runtime.sendMessage(
+    { type: 'CHECK_BUDGET', data: { amount: currentProduct.price, category } },
+    (response) => {
+      const statusEl = document.getElementById('sbp-status');
+      if (statusEl && response) {
+        const categoryInfo = getCategoryInfo(category);
+        if (response.status === 'danger') {
+          statusEl.className = 'sbp-warning';
+          statusEl.innerHTML = `<span>⚠️</span><span>该商品将使您【${categoryInfo.name}】预算超支 ${Math.abs(response.remaining).toFixed(2)} 元，建议加入冷静期！</span>`;
+        } else if (response.status === 'warning') {
+          statusEl.innerHTML = `<span>⚡</span><span>本月【${categoryInfo.name}】预算已使用 ${response.percentage}%，请注意控制消费</span>`;
+        } else {
+          statusEl.innerHTML = `<span>✅</span><span>本月【${categoryInfo.name}】预算还剩 ${response.remaining.toFixed(2)} 元</span>`;
+        }
+      }
+    }
+  );
+}
+
+async function injectFloatingPanel() {
   if (floatingPanel || !detectProductPage(window.location.href)) return;
+
+  try {
+    const settings = await new Promise<any>((resolve) => {
+      chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, resolve);
+    });
+    if (settings?.autoDetectProducts === false) {
+      return;
+    }
+  } catch (e) {
+    // 如果获取设置失败，默认显示
+  }
 
   currentProduct = parseProductPage();
   if (!currentProduct.price) return;
@@ -235,19 +270,13 @@ function injectFloatingPanel() {
     floatingPanel = null;
   });
 
-  chrome.runtime.sendMessage({ type: 'CHECK_BUDGET', data: { amount: currentProduct.price } }, (response) => {
-    const statusEl = document.getElementById('sbp-status');
-    if (statusEl && response) {
-      if (response.status === 'danger') {
-        statusEl.className = 'sbp-warning';
-        statusEl.innerHTML = `<span>⚠️</span><span>该商品将使您${response.category || ''}预算超支 ${Math.abs(response.remaining).toFixed(2)} 元，建议加入冷静期！</span>`;
-      } else if (response.status === 'warning') {
-        statusEl.innerHTML = `<span>⚡</span><span>本月${response.category || ''}预算已使用 ${response.percentage}%，请注意控制消费</span>`;
-      } else {
-        statusEl.innerHTML = `<span>✅</span><span>本月${response.category || ''}预算还剩 ${response.remaining.toFixed(2)} 元</span>`;
-      }
-    }
+  document.getElementById('sbp-category')?.addEventListener('change', (e) => {
+    const category = (e.target as HTMLSelectElement).value as Category;
+    currentCategory = category;
+    checkBudgetWithCategory(category);
   });
+
+  checkBudgetWithCategory(currentCategory);
 }
 
 function showToast(message: string) {

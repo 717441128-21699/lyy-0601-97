@@ -5,7 +5,11 @@ import { useItemsStore } from '../shared/store/itemsStore';
 import { useRecordsStore } from '../shared/store/recordsStore';
 import { useSettingsStore } from '../shared/store/settingsStore';
 import Budget from './pages/Budget';
+import PendingItems from './pages/PendingItems';
+import Records from './pages/Records';
+import Wishlist from './pages/Wishlist';
 import Reports from './pages/Reports';
+import Settings from './pages/Settings';
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState('budget');
@@ -19,13 +23,28 @@ const App: React.FC = () => {
     const hash = window.location.hash.slice(1);
     if (hash) {
       setActiveTab(hash);
+      window.history.replaceState(null, '', `#${hash}`);
     } else {
       const savedTab = localStorage.getItem('activeTab');
       if (savedTab) {
         setActiveTab(savedTab);
+        window.location.hash = savedTab;
+      } else {
+        window.location.hash = 'budget';
       }
     }
-  }, []);
+
+    const handleHashChange = () => {
+      const newHash = window.location.hash.slice(1);
+      if (newHash && newHash !== activeTab) {
+        setActiveTab(newHash);
+        localStorage.setItem('activeTab', newHash);
+      }
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [activeTab]);
 
   useEffect(() => {
     const loadAll = async () => {
@@ -58,14 +77,18 @@ const App: React.FC = () => {
     switch (activeTab) {
       case 'budget':
         return <Budget />;
+      case 'pending':
+        return <PendingItems />;
+      case 'records':
+        return <Records />;
+      case 'wishlist':
+        return <Wishlist />;
       case 'reports':
         return <Reports />;
+      case 'settings':
+        return <Settings />;
       default:
-        return (
-          <div className="card p-12 text-center">
-            <p className="text-slate-500">页面开发中...</p>
-          </div>
-        );
+        return <Budget />;
     }
   };
 

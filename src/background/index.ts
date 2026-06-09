@@ -150,6 +150,22 @@ async function handleMessage(message: Message): Promise<any> {
       return useRecordsStore.getState().getTodaySpent();
     }
 
+    case 'GET_SETTINGS': {
+      return useSettingsStore.getState().settings;
+    }
+
+    case 'ADD_HISTORICAL_RECORD': {
+      const { addHistoricalRecord } = useRecordsStore.getState();
+      await addHistoricalRecord(message.data as Omit<ExpenseRecord, 'id' | 'createdAt'>);
+      return { success: true };
+    }
+
+    case 'DELETE_HISTORICAL_RECORD': {
+      const { deleteHistoricalRecord } = useRecordsStore.getState();
+      await deleteHistoricalRecord(message.data.id);
+      return { success: true };
+    }
+
     default:
       return { error: 'Unknown message type' };
   }

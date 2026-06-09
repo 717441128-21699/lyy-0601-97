@@ -13,10 +13,19 @@ interface RecordsState {
   isLoaded: boolean;
   loadRecords: () => Promise<void>;
   addRecord: (record: Omit<ExpenseRecord, 'id' | 'createdAt'>) => Promise<void>;
+  addHistoricalRecord: (record: Omit<ExpenseRecord, 'id' | 'createdAt'>) => Promise<void>;
   deleteRecord: (id: string) => Promise<void>;
+  deleteHistoricalRecord: (id: string) => Promise<void>;
   getMonthlySummary: (year: number, month: number) => MonthlySummary;
   getTodaySpent: () => number;
   exportToCSV: (records?: ExpenseRecord[]) => void;
+}
+
+function isCurrentMonth(dateStr: string): boolean {
+  const recordDate = new Date(dateStr);
+  const now = new Date();
+  return recordDate.getFullYear() === now.getFullYear() && 
+         recordDate.getMonth() === now.getMonth();
 }
 
 export const useRecordsStore = create<RecordsState>()(
@@ -40,8 +49,21 @@ export const useRecordsStore = create<RecordsState>()(
         await recordsStorage.setAll(records);
         set({ records });
 
-        const updateSpent = useBudgetStore.getState().updateSpent;
-        await updateSpent(record.category, record.amount);
+        if (isCurrentMonth(record.date)) {
+          const updateSpent = useBudgetStore.getState().updateSpent;
+          await updateSpent(record.category, record.amount);
+        }
+      },
+
+      addHistoricalRecord: async (record) => {
+        const newRecord: ExpenseRecord = {
+          ...record,
+          id: generateId(),
+          createdAt: new Date().toISOString(),
+        };
+        const records = [...get().records, newRecord];
+        await recordsStorage.setAll(records);
+        set({ records });
       },
 
       deleteRecord: async (id: string) => {
@@ -52,8 +74,19 @@ export const useRecordsStore = create<RecordsState>()(
         await recordsStorage.setAll(records);
         set({ records });
 
-        const updateSpent = useBudgetStore.getState().updateSpent;
-        await updateSpent(record.category, -record.amount);
+        if (isCurrentMonth(record.date)) {
+          const updateSpent = useBudgetStore.getState().updateSpent;
+          await updateSpent(record.category, -record.amount);
+        }
+      },
+
+      deleteHistoricalRecord: async (id: string) => {
+        const record = get().records.find(r => r.id === id);
+        if (!record) return;
+
+        const records = get().records.filter(r => r.id !== id);
+        await recordsStorage.setAll(records);
+        set({ records });
       },
 
       getMonthlySummary: (year: number, month: number): MonthlySummary => {
