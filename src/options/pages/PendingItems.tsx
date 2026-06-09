@@ -360,18 +360,31 @@ const PendingItemCard: React.FC<PendingItemCardProps> = ({
       </div>
       <InstallmentCalc price={finalPrice} installmentRates={installmentRates} />
       {item.status === 'pending' && (
-        <div className="flex gap-2 mt-4">
+        <div className={`flex gap-2 mt-4 ${coolingEnded ? 'animate-pulse-slow' : ''}`}>
           <button onClick={() => onConfirm(item.id)} disabled={!coolingEnded}
-            className={`flex-1 py-2.5 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${coolingEnded ? 'bg-primary-600 text-white hover:bg-primary-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}>
-            <ShoppingCart size={16} /> 确认购买
+            className={`flex-1 py-2.5 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${coolingEnded ? 'bg-success-600 text-white hover:bg-success-700 shadow-lg shadow-success-200' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}>
+            <ShoppingCart size={16} /> {coolingEnded ? '✓ 确认购买' : '冷静期内'}
           </button>
           <button onClick={() => onMoveToWishlist(item.id)}
-            className="px-4 py-2.5 border border-primary-300 text-primary-600 rounded-lg hover:bg-primary-50 transition-colors flex items-center gap-2">
-            <Heart size={16} />
+            className="flex-1 py-2.5 border border-primary-300 text-primary-600 rounded-lg hover:bg-primary-50 transition-colors flex items-center justify-center gap-2">
+            <Heart size={16} /> 移入愿望
           </button>
           <button onClick={() => onCancel(item.id)}
-            className="px-4 py-2.5 border border-danger-300 text-danger-600 rounded-lg hover:bg-danger-50 transition-colors flex items-center gap-2">
-            <Trash2 size={16} />
+            className="flex-1 py-2.5 border border-danger-300 text-danger-600 rounded-lg hover:bg-danger-50 transition-colors flex items-center justify-center gap-2">
+            <Trash2 size={16} /> 取消
+          </button>
+        </div>
+      )}
+      
+      {item.status === 'cancelled' && (
+        <div className="flex gap-2 mt-4">
+          <button onClick={() => {
+            if (confirm('确定要恢复这个商品吗？')) {
+              onConfirm(item.id);
+            }
+          }}
+            className="flex-1 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors flex items-center justify-center gap-2">
+            <RefreshCw size={16} /> 恢复并确认购买
           </button>
         </div>
       )}

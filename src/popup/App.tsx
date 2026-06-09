@@ -34,17 +34,10 @@ const App: React.FC = () => {
 
   const openOptions = (tab?: string) => {
     const targetTab = tab || 'budget';
+    localStorage.setItem('activeTab', targetTab);
+    
     if (typeof chrome !== 'undefined' && chrome.runtime) {
-      chrome.runtime.openOptionsPage(() => {
-        localStorage.setItem('activeTab', targetTab);
-        setTimeout(() => {
-          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-            if (tabs[0]?.id) {
-              chrome.tabs.update(tabs[0].id, { url: `options/index.html#${targetTab}` });
-            }
-          });
-        }, 100);
-      });
+      chrome.tabs.create({ url: `options/index.html#${targetTab}` });
     } else {
       window.open(`options/index.html#${targetTab}`, '_blank');
     }

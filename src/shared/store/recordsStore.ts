@@ -14,6 +14,7 @@ interface RecordsState {
   loadRecords: () => Promise<void>;
   addRecord: (record: Omit<ExpenseRecord, 'id' | 'createdAt'>) => Promise<void>;
   addHistoricalRecord: (record: Omit<ExpenseRecord, 'id' | 'createdAt'>) => Promise<void>;
+  updateRecord: (id: string, updates: Partial<Omit<ExpenseRecord, 'id' | 'createdAt'>>) => Promise<void>;
   deleteRecord: (id: string) => Promise<void>;
   deleteHistoricalRecord: (id: string) => Promise<void>;
   getMonthlySummary: (year: number, month: number) => MonthlySummary;
@@ -51,7 +52,7 @@ export const useRecordsStore = create<RecordsState>()(
 
         if (isCurrentMonth(record.date)) {
           const updateSpent = useBudgetStore.getState().updateSpent;
-          await updateSpent(record.category, record.amount);
+          await updateSpent(record.category, record.amount, record.date);
         }
       },
 
@@ -66,6 +67,33 @@ export const useRecordsStore = create<RecordsState>()(
         set({ records });
       },
 
+      updateRecord: async (id: string, updates: Partial<Omit<ExpenseRecord, 'id' | 'createdAt'>>) => {
+        const record = get().records.find(r => r.id === id);
+        if (!record) return;
+
+        const oldCategory = record.category;
+        const oldAmount = record.amount;
+        const oldDate = record.date;
+        const oldIsCurrentMonth = isCurrentMonth(oldDate);
+
+        const newRecord = { ...record, ...updates };
+        const newIsCurrentMonth = isCurrentMonth(newRecord.date);
+
+        const records = get().records.map(r => r.id === id ? newRecord : r);
+        await recordsStorage.setAll(records);
+        set({ records });
+
+        const updateSpent = useBudgetStore.getState().updateSpent;
+
+        if (oldIsCurrentMonth) {
+          await updateSpent(oldCategory, -oldAmount, oldDate);
+        }
+
+        if (newIsCurrentMonth) {
+          await updateSpent(newRecord.category, newRecord.amount, newRecord.date);
+        }
+      },
+
       deleteRecord: async (id: string) => {
         const record = get().records.find(r => r.id === id);
         if (!record) return;
@@ -76,7 +104,7 @@ export const useRecordsStore = create<RecordsState>()(
 
         if (isCurrentMonth(record.date)) {
           const updateSpent = useBudgetStore.getState().updateSpent;
-          await updateSpent(record.category, -record.amount);
+          await updateSpent(record.category, -record.amount, record.date);
         }
       },
 

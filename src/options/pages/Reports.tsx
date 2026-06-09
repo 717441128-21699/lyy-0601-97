@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Download, AlertTriangle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, AlertTriangle, Filter } from 'lucide-react';
 import { CategoryIcon } from '../../shared/components/CategoryIcon';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import { useRecordsStore } from '../../shared/store/recordsStore';
@@ -10,12 +10,18 @@ import type { Category } from '../../shared/types';
 
 const Reports: React.FC = () => {
   const { records, getMonthlySummary, exportToCSV } = useRecordsStore();
-  const { budgets } = useBudgetStore();
+  const { getMonthBudgets } = useBudgetStore();
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'week' | 'custom'>('all');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
   const summary = useMemo(() => getMonthlySummary(year, month), [year, month, getMonthlySummary]);
+  const monthBudgets = getMonthBudgets(monthKey);
 
   const prevMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
@@ -32,9 +38,9 @@ const Reports: React.FC = () => {
     return CATEGORIES.map(cat => ({
       ...cat,
       spent: summary.categoryBreakdown[cat.key] || 0,
-      budget: budgets.find(b => b.category === cat.key)?.limit || 0,
+      budget: monthBudgets.find(b => b.category === cat.key)?.limit || 0,
     })).filter(c => c.spent > 0 || c.budget > 0).sort((a, b) => b.spent - a.spent);
-  }, [summary, budgets]);
+  }, [summary, monthBudgets]);
 
   const maxSpent = Math.max(...categoryData.map(c => c.spent), 1);
   const totalSpent = summary.totalSpent;
@@ -54,15 +60,34 @@ const Reports: React.FC = () => {
   const monthRecords = useMemo(() => {
     return records.filter(r => {
       const date = new Date(r.date);
-      return date.getFullYear() === year && date.getMonth() === month;
+      if (date.getFullYear() !== year || date.getMonth() !== month) return false;
+      
+      if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
+      
+      if (dateFilter === 'week') {
+        const oneWeekAgo = new Date();
+        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+        if (date < oneWeekAgo) return false;
+      } else if (dateFilter === 'custom' && customStartDate && customEndDate) {
+        const start = new Date(customStartDate);
+        const end = new Date(customEndDate);
+        end.setHours(23, 59, 59);
+        if (date < start || date > end) return false;
+      }
+      
+      return true;
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [records, year, month]);
+  }, [records, year, month, categoryFilter, dateFilter, customStartDate, customEndDate]);
+
+  const filteredTotal = useMemo(() => {
+    return monthRecords.reduce((sum, r) => sum + r.amount, 0);
+  }, [monthRecords]);
 
   const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <button
             onClick={prevMonth}
@@ -87,8 +112,69 @@ const Reports: React.FC = () => {
                      hover:bg-primary-700 transition-colors shadow-sm hover:shadow-md"
         >
           <Download size={18} />
-          导出报表
+          导出筛选结果 ({monthRecords.length}笔)
         </button>
+      </div>
+
+      <div className="card p-4 bg-slate-50">
+        <div className="flex items-center gap-2 mb-3">
+          <Filter size={16} className="text-slate-500" />
+          <span className="text-sm font-medium text-slate-700">筛选条件</span>
+          {(categoryFilter !== 'all' || dateFilter !== 'all') && (
+            <span className="text-xs text-primary-600 bg-primary-100 px-2 py-0.5 rounded-full">
+              已筛选 · {formatCurrency(filteredTotal)}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-4">
+          <div className="flex-1 min-w-[150px]">
+            <label className="block text-xs font-medium text-slate-600 mb-1">消费分类</label>
+            <select
+              value={categoryFilter}
+              onChange={e => setCategoryFilter(e.target.value as Category | 'all')}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+            >
+              <option value="all">全部分类</option>
+              {CATEGORIES.map(cat => (
+                <option key={cat.key} value={cat.key}>{cat.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex-1 min-w-[150px]">
+            <label className="block text-xs font-medium text-slate-600 mb-1">时间范围</label>
+            <select
+              value={dateFilter}
+              onChange={e => setDateFilter(e.target.value as 'all' | 'week' | 'custom')}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+            >
+              <option value="all">全部时间</option>
+              <option value="week">最近7天</option>
+              <option value="custom">自定义范围</option>
+            </select>
+          </div>
+          {dateFilter === 'custom' && (
+            <>
+              <div className="flex-1 min-w-[120px]">
+                <label className="block text-xs font-medium text-slate-600 mb-1">开始日期</label>
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={e => setCustomStartDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+                />
+              </div>
+              <div className="flex-1 min-w-[120px]">
+                <label className="block text-xs font-medium text-slate-600 mb-1">结束日期</label>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={e => setCustomEndDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+                />
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -194,7 +280,14 @@ const Reports: React.FC = () => {
       </div>
 
       <div className="card p-6">
-        <h3 className="text-lg font-semibold text-slate-800 mb-4">消费明细</h3>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-slate-800">消费明细</h3>
+          {(categoryFilter !== 'all' || dateFilter !== 'all') && (
+            <span className="text-xs text-slate-500">
+              显示 {monthRecords.length} 条记录
+            </span>
+          )}
+        </div>
         <div className="space-y-2 max-h-80 overflow-y-auto">
           {monthRecords.map((record, index) => {
             const catInfo = CATEGORIES.find(c => c.key === record.category)!;
@@ -219,7 +312,7 @@ const Reports: React.FC = () => {
           })}
           {monthRecords.length === 0 && (
             <div className="text-center py-8 text-slate-500">
-              本月暂无消费记录
+              没有符合筛选条件的消费记录
             </div>
           )}
         </div>

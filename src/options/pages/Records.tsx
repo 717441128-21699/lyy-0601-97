@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, X, Undo2, ChevronDown, ChevronUp, Receipt } from 'lucide-react';
+import { Plus, X, Undo2, ChevronDown, ChevronUp, Receipt, Pencil, Download } from 'lucide-react';
 import { CategoryIcon } from '../../shared/components/CategoryIcon';
 import { useRecordsStore } from '../../shared/store/recordsStore';
 import { formatCurrency } from '../../shared/utils/calculator';
@@ -10,9 +10,13 @@ interface AddRecordModalProps {
   show: boolean;
   onClose: () => void;
   onSubmit: (data: Omit<ExpenseRecord, 'id' | 'createdAt'>) => void;
+  editingRecord?: ExpenseRecord | null;
+  onUpdate?: (id: string, data: Partial<Omit<ExpenseRecord, 'id' | 'createdAt'>>) => void;
 }
 
-const AddRecordModal: React.FC<AddRecordModalProps> = ({ show, onClose, onSubmit }) => {
+const AddRecordModal: React.FC<AddRecordModalProps> = ({ show, onClose, onSubmit, editingRecord, onUpdate }) => {
+  const isEditing = !!editingRecord;
+  
   const [formData, setFormData] = useState({
     name: '',
     amount: '',
@@ -21,6 +25,20 @@ const AddRecordModal: React.FC<AddRecordModalProps> = ({ show, onClose, onSubmit
     notes: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  React.useEffect(() => {
+    if (editingRecord && show) {
+      setFormData({
+        name: editingRecord.name,
+        amount: editingRecord.amount.toString(),
+        category: editingRecord.category,
+        date: editingRecord.date,
+        notes: editingRecord.notes || '',
+      });
+    } else if (show) {
+      setFormData({ name: '', amount: '', category: 'other', date: new Date().toISOString().split('T')[0], notes: '' });
+    }
+  }, [editingRecord, show]);
 
   if (!show) return null;
 
@@ -36,11 +54,19 @@ const AddRecordModal: React.FC<AddRecordModalProps> = ({ show, onClose, onSubmit
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
-    onSubmit({
+    
+    const data = {
       ...formData,
       amount: parseFloat(formData.amount),
       source: 'direct' as const,
-    });
+    };
+    
+    if (isEditing && onUpdate && editingRecord) {
+      onUpdate(editingRecord.id, data);
+    } else {
+      onSubmit(data);
+    }
+    
     onClose();
     setFormData({ name: '', amount: '', category: 'other', date: new Date().toISOString().split('T')[0], notes: '' });
   };
@@ -49,7 +75,7 @@ const AddRecordModal: React.FC<AddRecordModalProps> = ({ show, onClose, onSubmit
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md animate-bounce-in">
         <div className="flex items-center justify-between p-6 border-b border-slate-200">
-          <h3 className="text-lg font-semibold text-slate-800">快速记账</h3>
+          <h3 className="text-lg font-semibold text-slate-800">{isEditing ? '编辑记录' : '快速记账'}</h3>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
             <X size={20} />
           </button>
@@ -92,7 +118,7 @@ const AddRecordModal: React.FC<AddRecordModalProps> = ({ show, onClose, onSubmit
           </div>
           <div className="flex gap-3 pt-4">
             <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium">取消</button>
-            <button type="submit" className="flex-1 px-4 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium">保存记录</button>
+            <button type="submit" className="flex-1 px-4 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium">{isEditing ? '保存修改' : '保存记录'}</button>
           </div>
         </form>
       </div>
@@ -134,9 +160,10 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({ show, record, onClose, onCo
 interface RecordItemProps {
   record: ExpenseRecord;
   onUndo: (record: ExpenseRecord) => void;
+  onEdit: (record: ExpenseRecord) => void;
 }
 
-const RecordItem: React.FC<RecordItemProps> = ({ record, onUndo }) => {
+const RecordItem: React.FC<RecordItemProps> = ({ record, onUndo, onEdit }) => {
   const [expanded, setExpanded] = useState(false);
   const categoryInfo = CATEGORIES.find(c => c.key === record.category)!;
 
@@ -168,15 +195,18 @@ const RecordItem: React.FC<RecordItemProps> = ({ record, onUndo }) => {
               <button onClick={() => setExpanded(!expanded)} className="p-1 text-slate-400 hover:text-slate-600 rounded transition-colors">
                 {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>
+              <button onClick={() => onEdit(record)} className="p-1 text-slate-400 hover:text-primary-600 rounded transition-colors" title="编辑">
+                <Pencil size={14} />
+              </button>
               <button onClick={() => onUndo(record)} className="p-1 text-slate-400 hover:text-danger-600 rounded transition-colors" title="撤销">
                 <Undo2 size={14} />
               </button>
             </div>
           </div>
         </div>
-        {expanded && record.notes && (
+        {expanded && (
           <div className="mt-3 pt-3 border-t border-slate-100">
-            <p className="text-sm text-slate-600">{record.notes}</p>
+            {record.notes && <p className="text-sm text-slate-600">{record.notes}</p>}
           </div>
         )}
       </div>
@@ -185,11 +215,12 @@ const RecordItem: React.FC<RecordItemProps> = ({ record, onUndo }) => {
 };
 
 const Records: React.FC = () => {
-  const { records, addRecord, deleteRecord } = useRecordsStore();
+  const { records, addRecord, deleteRecord, updateRecord, exportToCSV } = useRecordsStore();
   const [categoryFilter, setCategoryFilter] = useState<Category | 'all'>('all');
   const [timeFilter, setTimeFilter] = useState<'thisMonth' | 'lastMonth' | 'all'>('thisMonth');
   const [showAddModal, setShowAddModal] = useState(false);
   const [undoRecord, setUndoRecord] = useState<ExpenseRecord | null>(null);
+  const [editingRecord, setEditingRecord] = useState<ExpenseRecord | null>(null);
 
   const filteredRecords = useMemo(() => {
     const now = new Date();
@@ -231,6 +262,16 @@ const Records: React.FC = () => {
     }
   };
 
+  const handleEdit = (record: ExpenseRecord) => {
+    setEditingRecord(record);
+    setShowAddModal(true);
+  };
+
+  const handleUpdate = async (id: string, data: Partial<Omit<ExpenseRecord, 'id' | 'createdAt'>>) => {
+    await updateRecord(id, data);
+    setEditingRecord(null);
+  };
+
   const formatDateLabel = (dateStr: string) => {
     const date = new Date(dateStr);
     const today = new Date();
@@ -248,10 +289,16 @@ const Records: React.FC = () => {
           <h2 className="text-xl font-semibold text-slate-800">消费记录</h2>
           <p className="text-sm text-slate-500 mt-1">共 {filteredRecords.length} 笔记录，合计 {formatCurrency(totalAmount)}</p>
         </div>
-        <button onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors shadow-sm hover:shadow-md">
-          <Plus size={18} /> 快速记账
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => exportToCSV(filteredRecords)}
+            className="flex items-center gap-2 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors">
+            <Download size={18} /> 导出
+          </button>
+          <button onClick={() => { setEditingRecord(null); setShowAddModal(true); }}
+            className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors shadow-sm hover:shadow-md">
+            <Plus size={18} /> 快速记账
+          </button>
+        </div>
       </div>
       <div className="flex flex-wrap gap-4">
         <div>
@@ -285,7 +332,7 @@ const Records: React.FC = () => {
             </div>
             <div className="space-y-0">
               {dateRecords.map(record => (
-                <RecordItem key={record.id} record={record} onUndo={setUndoRecord} />
+                <RecordItem key={record.id} record={record} onUndo={setUndoRecord} onEdit={handleEdit} />
               ))}
             </div>
           </div>
@@ -300,7 +347,13 @@ const Records: React.FC = () => {
           </div>
         )}
       </div>
-      <AddRecordModal show={showAddModal} onClose={() => setShowAddModal(false)} onSubmit={handleAddRecord} />
+      <AddRecordModal 
+        show={showAddModal} 
+        onClose={() => { setShowAddModal(false); setEditingRecord(null); }} 
+        onSubmit={handleAddRecord}
+        editingRecord={editingRecord}
+        onUpdate={handleUpdate}
+      />
       <ConfirmModal show={!!undoRecord} record={undoRecord} onClose={() => setUndoRecord(null)} onConfirm={handleUndo} />
     </div>
   );

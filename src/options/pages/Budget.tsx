@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BudgetRing } from '../../shared/components/BudgetRing';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import { CategoryIcon } from '../../shared/components/CategoryIcon';
@@ -93,13 +93,37 @@ const BudgetModal: React.FC<BudgetModalProps> = ({
   </div>
 );
 
+function getMonthKey(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
 const Budget: React.FC = () => {
-  const { budgets, addBudget, updateBudget, deleteBudget } = useBudgetStore();
-  const { totalBudget, totalSpent, remaining } = useTotalBudget();
+  const { getMonthBudgets, addBudget, updateBudget, deleteBudget, currentMonth, setCurrentMonth, copyBudgetsFromMonth } = useBudgetStore();
+  const monthBudgets = getMonthBudgets(currentMonth);
+  const { totalBudget, totalSpent, remaining } = useTotalBudget(currentMonth);
   const [showModal, setShowModal] = useState(false);
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
   const [formData, setFormData] = useState({ category: '' as Category, limit: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const [viewDate, setViewDate] = useState(new Date());
+  
+  const changeMonth = (delta: number) => {
+    const newDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + delta, 1);
+    setViewDate(newDate);
+    const newMonth = getMonthKey(newDate);
+    setCurrentMonth(newMonth);
+    
+    const budgets = useBudgetStore.getState().budgets;
+    const hasBudgets = budgets.some(b => b.month === newMonth);
+    if (!hasBudgets && budgets.length > 0) {
+      const prevMonth = getMonthKey(new Date(newDate.getFullYear(), newDate.getMonth() - 1, 1));
+      const hasPrevBudgets = budgets.some(b => b.month === prevMonth);
+      if (hasPrevBudgets && confirm('是否复制上个月的预算设置到本月？')) {
+        copyBudgetsFromMonth(prevMonth, newMonth);
+      }
+    }
+  };
 
   const openAddModal = () => {
     setEditingBudget(null);
@@ -130,7 +154,7 @@ const Budget: React.FC = () => {
     if (editingBudget) {
       await updateBudget(editingBudget.id, limit);
     } else {
-      await addBudget(formData.category, limit);
+      await addBudget(formData.category, limit, currentMonth);
     }
     setShowModal(false);
   };
@@ -142,15 +166,40 @@ const Budget: React.FC = () => {
   };
 
   const availableCategories = CATEGORIES.filter(
-    c => !budgets.find(b => b.category === c.key) || c.key === editingBudget?.category
+    c => !monthBudgets.find(b => b.category === c.key) || c.key === editingBudget?.category
   );
+
+  const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+  const isCurrentMonth = getMonthKey(viewDate) === getMonthKey();
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => changeMonth(-1)}
+            className="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <h2 className="text-xl font-bold text-slate-800 font-display">
+            {viewDate.getFullYear()}年 {monthNames[viewDate.getMonth()]}
+            {isCurrentMonth && <span className="ml-2 text-sm bg-primary-100 text-primary-600 px-2 py-0.5 rounded-full">本月</span>}
+          </h2>
+          <button
+            onClick={() => changeMonth(1)}
+            disabled={isCurrentMonth}
+            className="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600 disabled:opacity-30"
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      </div>
+
       <div className="card p-6 bg-gradient-to-br from-primary-900 via-primary-800 to-primary-700 text-white">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-medium text-primary-100 mb-1">本月预算总览</h2>
+            <h2 className="text-lg font-medium text-primary-100 mb-1">{isCurrentMonth ? '本月' : ''}预算总览</h2>
             <p className={`text-4xl font-bold font-mono ${remaining >= 0 ? 'text-white' : 'text-danger-300'}`}>
               {formatCurrency(remaining)}
             </p>
@@ -183,7 +232,7 @@ const Budget: React.FC = () => {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        {budgets.map((budget, index) => {
+        {monthBudgets.map((budget, index) => {
           const info = CATEGORIES.find(c => c.key === budget.category)!;
           const percentage = (budget.spent / budget.limit) * 100;
           const isOverspent = percentage >= 100;
@@ -236,7 +285,7 @@ const Budget: React.FC = () => {
           );
         })}
 
-        {budgets.length === 0 && (
+        {monthBudgets.length === 0 && (
           <div className="md:col-span-2 card p-12 text-center">
             <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center">
               <Plus size={32} className="text-slate-400" />

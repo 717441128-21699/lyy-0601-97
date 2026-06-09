@@ -1,5 +1,9 @@
 import type { Budget, PendingItem, ExpenseRecord, WishItem } from '../types';
 
+function getMonthKey(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export function generateMockData(): {
   budgets: Budget[];
   pendingItems: PendingItem[];
@@ -7,14 +11,15 @@ export function generateMockData(): {
   wishItems: WishItem[];
 } {
   const now = new Date();
+  const currentMonth = getMonthKey(now);
   
   const budgets: Budget[] = [
-    { id: 'b1', category: 'clothing', limit: 1500, spent: 980, period: 'monthly', createdAt: now.toISOString() },
-    { id: 'b2', category: 'electronics', limit: 3000, spent: 2450, period: 'monthly', createdAt: now.toISOString() },
-    { id: 'b3', category: 'food', limit: 2000, spent: 1560, period: 'monthly', createdAt: now.toISOString() },
-    { id: 'b4', category: 'beauty', limit: 800, spent: 420, period: 'monthly', createdAt: now.toISOString() },
-    { id: 'b5', category: 'home', limit: 1000, spent: 650, period: 'monthly', createdAt: now.toISOString() },
-    { id: 'b6', category: 'other', limit: 500, spent: 180, period: 'monthly', createdAt: now.toISOString() },
+    { id: 'b1', category: 'clothing', limit: 1500, spent: 980, period: 'monthly', month: currentMonth, createdAt: now.toISOString() },
+    { id: 'b2', category: 'electronics', limit: 3000, spent: 2450, period: 'monthly', month: currentMonth, createdAt: now.toISOString() },
+    { id: 'b3', category: 'food', limit: 2000, spent: 1560, period: 'monthly', month: currentMonth, createdAt: now.toISOString() },
+    { id: 'b4', category: 'beauty', limit: 800, spent: 420, period: 'monthly', month: currentMonth, createdAt: now.toISOString() },
+    { id: 'b5', category: 'home', limit: 1000, spent: 650, period: 'monthly', month: currentMonth, createdAt: now.toISOString() },
+    { id: 'b6', category: 'other', limit: 500, spent: 180, period: 'monthly', month: currentMonth, createdAt: now.toISOString() },
   ];
 
   const pendingItems: PendingItem[] = [
