@@ -8,6 +8,10 @@ export type Category =
   | 'books' 
   | 'other';
 
+export type Platform = 'taobao' | 'tmall' | 'jd' | 'pdd' | 'douyin' | 'xiaohongshu' | 'other' | 'offline';
+
+export type PaymentMethod = 'alipay' | 'wechat' | 'jdpay' | 'credit' | 'debit' | 'cash' | 'other';
+
 export type NecessityLevel = 1 | 2 | 3 | 4 | 5;
 
 export type PendingItemStatus = 'pending' | 'confirmed' | 'cancelled';
@@ -54,6 +58,9 @@ export interface ExpenseRecord {
   category: Category;
   date: string;
   source: RecordSource;
+  platform?: Platform;
+  paymentMethod?: PaymentMethod;
+  installmentMonths?: number;
   pendingItemId?: string;
   notes?: string;
   createdAt: string;

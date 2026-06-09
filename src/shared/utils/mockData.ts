@@ -94,21 +94,21 @@ export function generateMockData(): {
   const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
 
   const records: ExpenseRecord[] = [
-    { id: 'r1', name: '优衣库 纯棉T恤 夏季新款', amount: 129, category: 'clothing', date: daysAgo(0), source: 'direct', notes: '京东下单', createdAt: daysAgo(0) },
-    { id: 'r2', name: '星巴克 拿铁咖啡 大杯', amount: 38, category: 'food', date: daysAgo(0), source: 'direct', createdAt: daysAgo(0) },
-    { id: 'r3', name: 'iPhone 15 Pro 256GB 原色钛金属', amount: 8999, category: 'electronics', date: daysAgo(1), source: 'pending', pendingItemId: 'old1', notes: '官网购买，12期分期', createdAt: daysAgo(1) },
-    { id: 'r4', name: '海底捞火锅 家庭聚餐', amount: 458, category: 'food', date: daysAgo(2), source: 'direct', createdAt: daysAgo(2) },
-    { id: 'r5', name: '无印良品 床上四件套', amount: 599, category: 'home', date: daysAgo(3), source: 'direct', createdAt: daysAgo(3) },
-    { id: 'r6', name: '雅诗兰黛 小棕瓶精华 50ml', amount: 890, category: 'beauty', date: daysAgo(4), source: 'pending', pendingItemId: 'old2', createdAt: daysAgo(4) },
-    { id: 'r7', name: 'Levi\'s 501 经典牛仔裤', amount: 799, category: 'clothing', date: daysAgo(5), source: 'direct', createdAt: daysAgo(5) },
-    { id: 'r8', name: '三只松鼠 坚果大礼包', amount: 168, category: 'food', date: daysAgo(6), source: 'direct', createdAt: daysAgo(6) },
-    { id: 'r9', name: 'Kindle Paperwhite 电子书阅读器', amount: 1099, category: 'electronics', date: daysAgo(7), source: 'pending', pendingItemId: 'old3', createdAt: daysAgo(7) },
-    { id: 'r10', name: '阿迪达斯 运动短裤', amount: 249, category: 'sports', date: daysAgo(8), source: 'direct', createdAt: daysAgo(8) },
-    { id: 'r11', name: '《三体》全集 精装典藏版', amount: 168, category: 'books', date: daysAgo(9), source: 'direct', createdAt: daysAgo(9) },
-    { id: 'r12', name: 'ZARA 夏季连衣裙', amount: 399, category: 'clothing', date: daysAgo(10), source: 'direct', createdAt: daysAgo(10) },
-    { id: 'r13', name: '美团外卖 午餐', amount: 45, category: 'food', date: daysAgo(0), source: 'direct', createdAt: daysAgo(0) },
-    { id: 'r14', name: '叮咚买菜 生鲜食材', amount: 156, category: 'food', date: daysAgo(1), source: 'direct', createdAt: daysAgo(1) },
-    { id: 'r15', name: '网易严选 记忆棉枕头', amount: 299, category: 'home', date: daysAgo(5), source: 'direct', createdAt: daysAgo(5) },
+    { id: 'r1', name: '优衣库 纯棉T恤 夏季新款', amount: 129, category: 'clothing', date: daysAgo(0), source: 'direct', platform: 'jd', paymentMethod: 'wechat', notes: '京东下单', createdAt: daysAgo(0) },
+    { id: 'r2', name: '星巴克 拿铁咖啡 大杯', amount: 38, category: 'food', date: daysAgo(0), source: 'direct', platform: 'offline', paymentMethod: 'alipay', createdAt: daysAgo(0) },
+    { id: 'r3', name: 'iPhone 15 Pro 256GB 原色钛金属', amount: 8999, category: 'electronics', date: daysAgo(1), source: 'pending', pendingItemId: 'old1', platform: 'tmall', paymentMethod: 'credit', installmentMonths: 12, notes: '官网购买，12期分期', createdAt: daysAgo(1) },
+    { id: 'r4', name: '海底捞火锅 家庭聚餐', amount: 458, category: 'food', date: daysAgo(2), source: 'direct', platform: 'offline', paymentMethod: 'alipay', createdAt: daysAgo(2) },
+    { id: 'r5', name: '无印良品 床上四件套', amount: 599, category: 'home', date: daysAgo(3), source: 'direct', platform: 'tmall', paymentMethod: 'alipay', createdAt: daysAgo(3) },
+    { id: 'r6', name: '雅诗兰黛 小棕瓶精华 50ml', amount: 890, category: 'beauty', date: daysAgo(4), source: 'pending', pendingItemId: 'old2', platform: 'xiaohongshu', paymentMethod: 'wechat', createdAt: daysAgo(4) },
+    { id: 'r7', name: 'Levi\'s 501 经典牛仔裤', amount: 799, category: 'clothing', date: daysAgo(5), source: 'direct', platform: 'taobao', paymentMethod: 'alipay', createdAt: daysAgo(5) },
+    { id: 'r8', name: '三只松鼠 坚果大礼包', amount: 168, category: 'food', date: daysAgo(6), source: 'direct', platform: 'pdd', paymentMethod: 'wechat', createdAt: daysAgo(6) },
+    { id: 'r9', name: 'Kindle Paperwhite 电子书阅读器', amount: 1099, category: 'electronics', date: daysAgo(7), source: 'pending', pendingItemId: 'old3', platform: 'jd', paymentMethod: 'jdpay', installmentMonths: 6, createdAt: daysAgo(7) },
+    { id: 'r10', name: '阿迪达斯 运动短裤', amount: 249, category: 'sports', date: daysAgo(8), source: 'direct', platform: 'douyin', paymentMethod: 'alipay', createdAt: daysAgo(8) },
+    { id: 'r11', name: '《三体》全集 精装典藏版', amount: 168, category: 'books', date: daysAgo(9), source: 'direct', platform: 'jd', paymentMethod: 'debit', createdAt: daysAgo(9) },
+    { id: 'r12', name: 'ZARA 夏季连衣裙', amount: 399, category: 'clothing', date: daysAgo(10), source: 'direct', platform: 'tmall', paymentMethod: 'alipay', createdAt: daysAgo(10) },
+    { id: 'r13', name: '美团外卖 午餐', amount: 45, category: 'food', date: daysAgo(0), source: 'direct', platform: 'other', paymentMethod: 'wechat', createdAt: daysAgo(0) },
+    { id: 'r14', name: '叮咚买菜 生鲜食材', amount: 156, category: 'food', date: daysAgo(1), source: 'direct', platform: 'other', paymentMethod: 'alipay', createdAt: daysAgo(1) },
+    { id: 'r15', name: '网易严选 记忆棉枕头', amount: 299, category: 'home', date: daysAgo(5), source: 'direct', platform: 'other', paymentMethod: 'alipay', createdAt: daysAgo(5) },
   ];
 
   const wishItems: WishItem[] = [

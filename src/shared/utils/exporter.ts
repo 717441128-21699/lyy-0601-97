@@ -1,26 +1,68 @@
 import type { ExpenseRecord, Category } from '../types';
-import { getCategoryInfo } from '../constants/categories';
+import { getCategoryInfo, getPlatformInfo, getPaymentMethodInfo } from '../constants/categories';
 import { formatCurrency } from './calculator';
 
-export function exportRecordsToCSV(records: ExpenseRecord[]): string {
-  const headers = ['日期', '商品名称', '分类', '金额', '来源', '备注'];
+export interface FilterSummary {
+  category: string;
+  dateRange: string;
+  platform: string;
+  paymentMethod: string;
+  installment: string;
+  source: string;
+}
+
+export function exportRecordsToCSV(records: ExpenseRecord[], filterSummary?: FilterSummary): string {
+  const lines: string[] = [];
+  
+  lines.push('网购记账 - 消费记录导出');
+  lines.push(`导出时间: ${formatDate(new Date().toISOString())} ${new Date().toLocaleTimeString('zh-CN')}`);
+  lines.push('');
+  
+  if (filterSummary) {
+    lines.push('===== 筛选条件 =====');
+    lines.push(`消费分类: ${filterSummary.category}`);
+    lines.push(`时间范围: ${filterSummary.dateRange}`);
+    lines.push(`购物平台: ${filterSummary.platform}`);
+    lines.push(`支付方式: ${filterSummary.paymentMethod}`);
+    lines.push(`是否分期: ${filterSummary.installment}`);
+    lines.push(`订单来源: ${filterSummary.source}`);
+    lines.push('');
+  }
+  
+  lines.push('===== 统计汇总 =====');
+  lines.push(`记录笔数: ${records.length} 笔`);
+  const totalAmount = records.reduce((sum, r) => sum + r.amount, 0);
+  lines.push(`消费合计: ${formatCurrency(totalAmount)}`);
+  lines.push('');
+  
+  lines.push('===== 消费明细 =====');
+  const headers = ['日期', '商品名称', '分类', '金额', '平台', '支付方式', '分期期数', '来源', '备注'];
+  lines.push(headers.join(','));
   
   const rows = records.map(record => {
     const categoryInfo = getCategoryInfo(record.category);
+    const platformInfo = getPlatformInfo(record.platform);
+    const paymentInfo = getPaymentMethodInfo(record.paymentMethod);
     return [
       formatDate(record.date),
       escapeCSV(record.name),
       escapeCSV(categoryInfo.name),
       record.amount.toFixed(2),
+      escapeCSV(platformInfo.name),
+      escapeCSV(paymentInfo.name),
+      record.installmentMonths ? `${record.installmentMonths}期` : '',
       escapeCSV(record.source === 'direct' ? '直接记账' : '冷静期确认'),
       escapeCSV(record.notes || ''),
     ].join(',');
   });
+  
+  lines.push(...rows);
+  
+  lines.push('');
+  const footer = ['合计', '', '', totalAmount.toFixed(2), '', '', '', '', ''].join(',');
+  lines.push(footer);
 
-  const totalAmount = records.reduce((sum, r) => sum + r.amount, 0);
-  const footer = ['合计', '', '', totalAmount.toFixed(2), '', ''].join(',');
-
-  return [headers.join(','), ...rows, footer].join('\n');
+  return lines.join('\n');
 }
 
 export function downloadCSV(csvContent: string, filename: string): void {

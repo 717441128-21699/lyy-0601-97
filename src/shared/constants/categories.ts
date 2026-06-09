@@ -1,4 +1,25 @@
-import type { Category, CategoryInfo, NecessityLevel } from '../types';
+import type { Category, CategoryInfo, NecessityLevel, Platform, PaymentMethod } from '../types';
+
+export const PLATFORMS: { key: Platform; name: string; icon: string; color: string }[] = [
+  { key: 'taobao', name: '淘宝', icon: 'ShoppingBag', color: '#FF5000' },
+  { key: 'tmall', name: '天猫', icon: 'Crown', color: '#FF0036' },
+  { key: 'jd', name: '京东', icon: 'Truck', color: '#E1251B' },
+  { key: 'pdd', name: '拼多多', icon: 'Package', color: '#E02E24' },
+  { key: 'douyin', name: '抖音', icon: 'Music', color: '#000000' },
+  { key: 'xiaohongshu', name: '小红书', icon: 'BookOpen', color: '#FE2C55' },
+  { key: 'other', name: '其他线上', icon: 'Globe', color: '#999999' },
+  { key: 'offline', name: '线下门店', icon: 'Store', color: '#666666' },
+];
+
+export const PAYMENT_METHODS: { key: PaymentMethod; name: string; icon: string; color: string }[] = [
+  { key: 'alipay', name: '支付宝', icon: 'Wallet', color: '#1677FF' },
+  { key: 'wechat', name: '微信支付', icon: 'MessageCircle', color: '#07C160' },
+  { key: 'jdpay', name: '京东支付', icon: 'CreditCard', color: '#E1251B' },
+  { key: 'credit', name: '信用卡', icon: 'CreditCard', color: '#F5222D' },
+  { key: 'debit', name: '储蓄卡', icon: 'Banknote', color: '#52C41A' },
+  { key: 'cash', name: '现金', icon: 'Banknote', color: '#FAAD14' },
+  { key: 'other', name: '其他', icon: 'MoreHorizontal', color: '#8C8C8C' },
+];
 
 export const CATEGORIES: CategoryInfo[] = [
   { key: 'clothing', name: '服饰鞋包', icon: 'Shirt', color: '#E91E63' },
@@ -54,4 +75,14 @@ export const getCategoryInfo = (category: Category): CategoryInfo => {
 
 export const getNecessityInfo = (level: NecessityLevel) => {
   return NECESSITY_LEVELS.find(n => n.level === level) || NECESSITY_LEVELS[2];
+};
+
+export const getPlatformInfo = (platform?: Platform) => {
+  if (!platform) return { name: '未记录', color: '#999999' };
+  return PLATFORMS.find(p => p.key === platform) || PLATFORMS[PLATFORMS.length - 1];
+};
+
+export const getPaymentMethodInfo = (method?: PaymentMethod) => {
+  if (!method) return { name: '未记录', color: '#999999' };
+  return PAYMENT_METHODS.find(p => p.key === method) || PAYMENT_METHODS[PAYMENT_METHODS.length - 1];
 };

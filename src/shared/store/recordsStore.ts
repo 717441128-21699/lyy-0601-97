@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { ExpenseRecord, Category, MonthlySummary } from '../types';
 import { recordsStorage } from '../utils/storage';
 import { generateId } from '../utils/calculator';
-import { exportRecordsToCSV, downloadCSV } from '../utils/exporter';
+import { exportRecordsToCSV, downloadCSV, type FilterSummary } from '../utils/exporter';
 import { useBudgetStore } from './budgetStore';
 import { useSettingsStore } from './settingsStore';
 import { CATEGORIES } from '../constants/categories';
@@ -19,14 +19,16 @@ interface RecordsState {
   deleteHistoricalRecord: (id: string) => Promise<void>;
   getMonthlySummary: (year: number, month: number) => MonthlySummary;
   getTodaySpent: () => number;
-  exportToCSV: (records?: ExpenseRecord[]) => void;
+  exportToCSV: (records?: ExpenseRecord[], filterSummary?: FilterSummary) => void;
 }
 
-function isCurrentMonth(dateStr: string): boolean {
-  const recordDate = new Date(dateStr);
-  const now = new Date();
-  return recordDate.getFullYear() === now.getFullYear() && 
-         recordDate.getMonth() === now.getMonth();
+function getMonthKey(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getRecordMonth(dateStr: string): string {
+  const date = new Date(dateStr);
+  return getMonthKey(date);
 }
 
 export const useRecordsStore = create<RecordsState>()(
@@ -50,10 +52,8 @@ export const useRecordsStore = create<RecordsState>()(
         await recordsStorage.setAll(records);
         set({ records });
 
-        if (isCurrentMonth(record.date)) {
-          const updateSpent = useBudgetStore.getState().updateSpent;
-          await updateSpent(record.category, record.amount, record.date);
-        }
+        const updateSpent = useBudgetStore.getState().updateSpent;
+        await updateSpent(record.category, record.amount, record.date);
       },
 
       addHistoricalRecord: async (record) => {
@@ -74,10 +74,10 @@ export const useRecordsStore = create<RecordsState>()(
         const oldCategory = record.category;
         const oldAmount = record.amount;
         const oldDate = record.date;
-        const oldIsCurrentMonth = isCurrentMonth(oldDate);
+        const oldMonth = getRecordMonth(oldDate);
 
         const newRecord = { ...record, ...updates };
-        const newIsCurrentMonth = isCurrentMonth(newRecord.date);
+        const newMonth = getRecordMonth(newRecord.date);
 
         const records = get().records.map(r => r.id === id ? newRecord : r);
         await recordsStorage.setAll(records);
@@ -85,11 +85,18 @@ export const useRecordsStore = create<RecordsState>()(
 
         const updateSpent = useBudgetStore.getState().updateSpent;
 
-        if (oldIsCurrentMonth) {
+        if (oldMonth === newMonth) {
+          if (oldCategory !== newRecord.category) {
+            await updateSpent(oldCategory, -oldAmount, oldDate);
+            await updateSpent(newRecord.category, newRecord.amount, newRecord.date);
+          } else {
+            const diff = newRecord.amount - oldAmount;
+            if (diff !== 0) {
+              await updateSpent(newRecord.category, diff, newRecord.date);
+            }
+          }
+        } else {
           await updateSpent(oldCategory, -oldAmount, oldDate);
-        }
-
-        if (newIsCurrentMonth) {
           await updateSpent(newRecord.category, newRecord.amount, newRecord.date);
         }
       },
@@ -163,9 +170,9 @@ export const useRecordsStore = create<RecordsState>()(
           .reduce((s, r) => s + r.amount, 0);
       },
 
-      exportToCSV: (records?: ExpenseRecord[]) => {
+      exportToCSV: (records?: ExpenseRecord[], filterSummary?: FilterSummary) => {
         const data = records || get().records;
-        const csv = exportRecordsToCSV(data);
+        const csv = exportRecordsToCSV(data, filterSummary);
         const date = new Date().toISOString().split('T')[0];
         downloadCSV(csv, `消费记录_${date}.csv`);
       },

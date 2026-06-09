@@ -1,12 +1,21 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Download, AlertTriangle, Filter } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, AlertTriangle, Filter, CreditCard, Store, Wallet, Clock, CheckCircle2 } from 'lucide-react';
 import { CategoryIcon } from '../../shared/components/CategoryIcon';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import { useRecordsStore } from '../../shared/store/recordsStore';
 import { useBudgetStore } from '../../shared/store/budgetStore';
 import { formatCurrency } from '../../shared/utils/calculator';
-import { CATEGORIES } from '../../shared/constants/categories';
-import type { Category } from '../../shared/types';
+import { CATEGORIES, PLATFORMS, PAYMENT_METHODS, getPlatformInfo, getPaymentMethodInfo } from '../../shared/constants/categories';
+import type { Category, Platform, PaymentMethod, ExpenseRecord } from '../../shared/types';
+
+interface FilterSummary {
+  category: string;
+  dateRange: string;
+  platform: string;
+  paymentMethod: string;
+  installment: string;
+  source: string;
+}
 
 const Reports: React.FC = () => {
   const { records, getMonthlySummary, exportToCSV } = useRecordsStore();
@@ -16,6 +25,11 @@ const Reports: React.FC = () => {
   const [dateFilter, setDateFilter] = useState<'all' | 'week' | 'custom'>('all');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
+  const [platformFilter, setPlatformFilter] = useState<Platform | 'all'>('all');
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState<PaymentMethod | 'all'>('all');
+  const [installmentFilter, setInstallmentFilter] = useState<'all' | 'yes' | 'no'>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'pending' | 'direct'>('all');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -75,13 +89,53 @@ const Reports: React.FC = () => {
         if (date < start || date > end) return false;
       }
       
+      if (platformFilter !== 'all' && r.platform !== platformFilter) return false;
+      
+      if (paymentMethodFilter !== 'all' && r.paymentMethod !== paymentMethodFilter) return false;
+      
+      if (installmentFilter === 'yes' && !r.installmentMonths) return false;
+      if (installmentFilter === 'no' && r.installmentMonths) return false;
+      
+      if (sourceFilter !== 'all' && r.source !== sourceFilter) return false;
+      
       return true;
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [records, year, month, categoryFilter, dateFilter, customStartDate, customEndDate]);
+  }, [records, year, month, categoryFilter, dateFilter, customStartDate, customEndDate, platformFilter, paymentMethodFilter, installmentFilter, sourceFilter]);
 
   const filteredTotal = useMemo(() => {
     return monthRecords.reduce((sum, r) => sum + r.amount, 0);
   }, [monthRecords]);
+
+  const hasActiveFilters = useMemo(() => {
+    return categoryFilter !== 'all' || dateFilter !== 'all' || platformFilter !== 'all' || 
+           paymentMethodFilter !== 'all' || installmentFilter !== 'all' || sourceFilter !== 'all';
+  }, [categoryFilter, dateFilter, platformFilter, paymentMethodFilter, installmentFilter, sourceFilter]);
+
+  const filterSummary = useMemo((): FilterSummary => {
+    return {
+      category: categoryFilter === 'all' ? '全部分类' : CATEGORIES.find(c => c.key === categoryFilter)?.name || '',
+      dateRange: dateFilter === 'all' ? '全部时间' : dateFilter === 'week' ? '最近7天' : `${customStartDate || '...'} 至 ${customEndDate || '...'}`,
+      platform: platformFilter === 'all' ? '全部平台' : getPlatformInfo(platformFilter).name,
+      paymentMethod: paymentMethodFilter === 'all' ? '全部支付方式' : getPaymentMethodInfo(paymentMethodFilter).name,
+      installment: installmentFilter === 'all' ? '全部' : installmentFilter === 'yes' ? '分期订单' : '非分期订单',
+      source: sourceFilter === 'all' ? '全部来源' : sourceFilter === 'pending' ? '冷静期确认' : '直接记账',
+    };
+  }, [categoryFilter, dateFilter, customStartDate, customEndDate, platformFilter, paymentMethodFilter, installmentFilter, sourceFilter]);
+
+  const handleExport = () => {
+    exportToCSV(monthRecords, filterSummary);
+  };
+
+  const resetFilters = () => {
+    setCategoryFilter('all');
+    setDateFilter('all');
+    setCustomStartDate('');
+    setCustomEndDate('');
+    setPlatformFilter('all');
+    setPaymentMethodFilter('all');
+    setInstallmentFilter('all');
+    setSourceFilter('all');
+  };
 
   const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 
@@ -106,26 +160,44 @@ const Reports: React.FC = () => {
             <ChevronRight size={20} />
           </button>
         </div>
-        <button
-          onClick={() => exportToCSV(monthRecords)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg
-                     hover:bg-primary-700 transition-colors shadow-sm hover:shadow-md"
-        >
-          <Download size={18} />
-          导出筛选结果 ({monthRecords.length}笔)
-        </button>
+        <div className="flex gap-2 w-full sm:w-auto">
+          {hasActiveFilters && (
+            <button
+              onClick={resetFilters}
+              className="flex-1 sm:flex-none px-4 py-2 border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors"
+            >
+              重置筛选
+            </button>
+          )}
+          <button
+            onClick={handleExport}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors shadow-sm hover:shadow-md"
+          >
+            <Download size={18} />
+            导出 ({monthRecords.length}笔)
+          </button>
+        </div>
       </div>
 
       <div className="card p-4 bg-slate-50">
-        <div className="flex items-center gap-2 mb-3">
-          <Filter size={16} className="text-slate-500" />
-          <span className="text-sm font-medium text-slate-700">筛选条件</span>
-          {(categoryFilter !== 'all' || dateFilter !== 'all') && (
-            <span className="text-xs text-primary-600 bg-primary-100 px-2 py-0.5 rounded-full">
-              已筛选 · {formatCurrency(filteredTotal)}
-            </span>
-          )}
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Filter size={16} className="text-slate-500" />
+            <span className="text-sm font-medium text-slate-700">筛选条件</span>
+            {hasActiveFilters && (
+              <span className="text-xs text-primary-600 bg-primary-100 px-2 py-0.5 rounded-full">
+                已筛选 · {formatCurrency(filteredTotal)}
+              </span>
+            )}
+          </div>
+          <button
+            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            className="text-xs text-slate-500 hover:text-primary-600 transition-colors"
+          >
+            {showAdvancedFilters ? '收起高级筛选' : '展开高级筛选'}
+          </button>
         </div>
+        
         <div className="flex flex-wrap gap-4">
           <div className="flex-1 min-w-[150px]">
             <label className="block text-xs font-medium text-slate-600 mb-1">消费分类</label>
@@ -152,29 +224,93 @@ const Reports: React.FC = () => {
               <option value="custom">自定义范围</option>
             </select>
           </div>
-          {dateFilter === 'custom' && (
-            <>
-              <div className="flex-1 min-w-[120px]">
-                <label className="block text-xs font-medium text-slate-600 mb-1">开始日期</label>
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={e => setCustomStartDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
-                />
-              </div>
-              <div className="flex-1 min-w-[120px]">
-                <label className="block text-xs font-medium text-slate-600 mb-1">结束日期</label>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={e => setCustomEndDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
-                />
-              </div>
-            </>
-          )}
         </div>
+
+        {dateFilter === 'custom' && (
+          <div className="flex flex-wrap gap-4 mt-4 pt-4 border-t border-slate-200">
+            <div className="flex-1 min-w-[120px]">
+              <label className="block text-xs font-medium text-slate-600 mb-1">开始日期</label>
+              <input
+                type="date"
+                value={customStartDate}
+                onChange={e => setCustomStartDate(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+              />
+            </div>
+            <div className="flex-1 min-w-[120px]">
+              <label className="block text-xs font-medium text-slate-600 mb-1">结束日期</label>
+              <input
+                type="date"
+                value={customEndDate}
+                onChange={e => setCustomEndDate(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+              />
+            </div>
+          </div>
+        )}
+
+        {showAdvancedFilters && (
+          <div className="flex flex-wrap gap-4 mt-4 pt-4 border-t border-slate-200">
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">
+                <Store size={12} /> 购物平台
+              </label>
+              <select
+                value={platformFilter}
+                onChange={e => setPlatformFilter(e.target.value as Platform | 'all')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+              >
+                <option value="all">全部平台</option>
+                {PLATFORMS.map(p => (
+                  <option key={p.key} value={p.key}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">
+                <Wallet size={12} /> 支付方式
+              </label>
+              <select
+                value={paymentMethodFilter}
+                onChange={e => setPaymentMethodFilter(e.target.value as PaymentMethod | 'all')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+              >
+                <option value="all">全部支付方式</option>
+                {PAYMENT_METHODS.map(p => (
+                  <option key={p.key} value={p.key}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">
+                <CreditCard size={12} /> 是否分期
+              </label>
+              <select
+                value={installmentFilter}
+                onChange={e => setInstallmentFilter(e.target.value as 'all' | 'yes' | 'no')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+              >
+                <option value="all">全部</option>
+                <option value="yes">分期订单</option>
+                <option value="no">非分期订单</option>
+              </select>
+            </div>
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-xs font-medium text-slate-600 mb-1 flex items-center gap-1">
+                <CheckCircle2 size={12} /> 订单来源
+              </label>
+              <select
+                value={sourceFilter}
+                onChange={e => setSourceFilter(e.target.value as 'all' | 'pending' | 'direct')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+              >
+                <option value="all">全部来源</option>
+                <option value="pending">冷静期确认</option>
+                <option value="direct">直接记账</option>
+              </select>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -282,29 +418,62 @@ const Reports: React.FC = () => {
       <div className="card p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-slate-800">消费明细</h3>
-          {(categoryFilter !== 'all' || dateFilter !== 'all') && (
+          {hasActiveFilters && (
             <span className="text-xs text-slate-500">
-              显示 {monthRecords.length} 条记录
+              显示 {monthRecords.length} 条记录 · 合计 {formatCurrency(filteredTotal)}
             </span>
           )}
         </div>
-        <div className="space-y-2 max-h-80 overflow-y-auto">
+        <div className="space-y-2 max-h-96 overflow-y-auto">
           {monthRecords.map((record, index) => {
             const catInfo = CATEGORIES.find(c => c.key === record.category)!;
+            const platInfo = getPlatformInfo(record.platform);
+            const payInfo = getPaymentMethodInfo(record.paymentMethod);
             return (
               <div
                 key={record.id}
-                className="flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors"
+                className="flex items-start gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors"
                 style={{ animationDelay: `${index * 0.02}s` }}
               >
                 <CategoryIcon category={record.category} size={18} showBackground />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-slate-700 truncate">{record.name}</p>
-                  <p className="text-xs text-slate-500">
-                    {new Date(record.date).toLocaleDateString('zh-CN')} · {catInfo.name}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                    <span className="text-xs text-slate-500">
+                      <Clock size={10} className="inline mr-1" />
+                      {new Date(record.date).toLocaleDateString('zh-CN')}
+                    </span>
+                    <span className="text-xs px-2 py-0.5 bg-slate-100 rounded-full text-slate-600">
+                      {catInfo.name}
+                    </span>
+                    {record.platform && (
+                      <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: platInfo.color + '15', color: platInfo.color }}>
+                        {platInfo.name}
+                      </span>
+                    )}
+                    {record.paymentMethod && (
+                      <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: payInfo.color + '15', color: payInfo.color }}>
+                        {payInfo.name}
+                      </span>
+                    )}
+                    {record.installmentMonths && (
+                      <span className="text-xs px-2 py-0.5 bg-purple-100 text-purple-700 rounded-full">
+                        {record.installmentMonths}期分期
+                      </span>
+                    )}
+                    {record.source === 'pending' && (
+                      <span className="text-xs px-2 py-0.5 bg-success-100 text-success-700 rounded-full">
+                        冷静期确认
+                      </span>
+                    )}
+                    {record.notes && (
+                      <span className="text-xs text-slate-400 truncate max-w-[150px]">
+                        备注: {record.notes}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <span className="text-sm font-mono font-semibold text-slate-700">
+                <span className="text-sm font-mono font-semibold text-slate-700 flex-shrink-0">
                   -{formatCurrency(record.amount)}
                 </span>
               </div>

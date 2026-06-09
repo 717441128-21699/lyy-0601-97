@@ -1,12 +1,32 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Budget, Category } from '../types';
+import type { Budget, Category, ExpenseRecord } from '../types';
 import { budgetStorage } from '../utils/storage';
 import { generateId, calculateTotalBudget, calculateTotalSpent, checkBudgetStatus } from '../utils/calculator';
 import { useSettingsStore } from './settingsStore';
+import { useRecordsStore } from './recordsStore';
+import { CATEGORIES } from '../constants/categories';
 
 function getMonthKey(date: Date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export interface MonthTrendData {
+  month: string;
+  monthLabel: string;
+  budgets: { category: Category; limit: number; spent: number; remaining: number }[];
+  totalBudget: number;
+  totalSpent: number;
+  totalRemaining: number;
+}
+
+export interface NextMonthSuggestion {
+  category: Category;
+  categoryName: string;
+  currentLimit: number;
+  avgSpent: number;
+  suggestedLimit: number;
+  reason: string;
 }
 
 interface BudgetState {
@@ -23,6 +43,9 @@ interface BudgetState {
   getCategoryBudget: (category: Category, month?: string) => Budget | undefined;
   getMonthBudgets: (month?: string) => Budget[];
   copyBudgetsFromMonth: (fromMonth: string, toMonth: string) => Promise<void>;
+  getThreeMonthTrend: () => MonthTrendData[];
+  generateNextMonthSuggestions: () => NextMonthSuggestion[];
+  applyNextMonthSuggestions: () => Promise<void>;
 }
 
 export const useBudgetStore = create<BudgetState>()(
@@ -144,6 +167,125 @@ export const useBudgetStore = create<BudgetState>()(
         const allBudgets = [...get().budgets, ...newBudgets];
         await budgetStorage.setAll(allBudgets);
         set({ budgets: allBudgets });
+      },
+
+      getThreeMonthTrend: (): MonthTrendData[] => {
+        const records = useRecordsStore.getState().records;
+        const now = new Date();
+        const monthNames = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+        
+        return [-2, -1, 0].map(offset => {
+          const date = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+          const month = getMonthKey(date);
+          const monthBudgets = get().budgets.filter(b => b.month === month);
+          const monthRecords = records.filter(r => {
+            const d = new Date(r.date);
+            return d.getFullYear() === date.getFullYear() && d.getMonth() === date.getMonth();
+          });
+          
+          const categorySpent: Record<Category, number> = {} as Record<Category, number>;
+          monthRecords.forEach(r => {
+            categorySpent[r.category] = (categorySpent[r.category] || 0) + r.amount;
+          });
+          
+          const budgets = CATEGORIES.map(cat => {
+            const budget = monthBudgets.find(b => b.category === cat.key);
+            const spent = categorySpent[cat.key] || 0;
+            const limit = budget?.limit || 0;
+            return {
+              category: cat.key,
+              limit,
+              spent,
+              remaining: limit - spent,
+            };
+          }).filter(b => b.limit > 0 || b.spent > 0);
+          
+          const totalBudget = budgets.reduce((s, b) => s + b.limit, 0);
+          const totalSpent = budgets.reduce((s, b) => s + b.spent, 0);
+          
+          return {
+            month,
+            monthLabel: offset === 0 ? '本月' : monthNames[date.getMonth()],
+            budgets,
+            totalBudget,
+            totalSpent,
+            totalRemaining: totalBudget - totalSpent,
+          };
+        });
+      },
+
+      generateNextMonthSuggestions: (): NextMonthSuggestion[] => {
+        const trend = get().getThreeMonthTrend();
+        const [m1, m2, m3] = trend;
+        
+        return CATEGORIES.map(cat => {
+          const spent1 = m1.budgets.find(b => b.category === cat.key)?.spent || 0;
+          const spent2 = m2.budgets.find(b => b.category === cat.key)?.spent || 0;
+          const spent3 = m3.budgets.find(b => b.category === cat.key)?.spent || 0;
+          const currentLimit = m3.budgets.find(b => b.category === cat.key)?.limit || 0;
+          
+          const avgSpent = Math.round((spent1 + spent2 + spent3) / 3 * 100) / 100;
+          
+          let suggestedLimit: number;
+          let reason: string;
+          
+          if (currentLimit === 0) {
+            suggestedLimit = Math.round(avgSpent * 1.1 * 100) / 100;
+            reason = '未设置预算，建议按近三月平均消费上浮10%设置';
+          } else if (spent3 > currentLimit * 1.2) {
+            suggestedLimit = Math.round(Math.max(currentLimit * 1.2, avgSpent * 1.1) * 100) / 100;
+            reason = `本月超支20%以上，建议上调预算`;
+          } else if (spent3 < currentLimit * 0.5 && avgSpent < currentLimit * 0.6) {
+            suggestedLimit = Math.round(Math.max(avgSpent * 1.1, currentLimit * 0.7) * 100) / 100;
+            reason = '连续三月消费不足预算60%，建议下调预算';
+          } else if (avgSpent > currentLimit * 0.9) {
+            suggestedLimit = Math.round(avgSpent * 1.15 * 100) / 100;
+            reason = '近三月平均消费接近预算上限，建议适当上调';
+          } else {
+            suggestedLimit = currentLimit;
+            reason = '预算设置合理，建议保持';
+          }
+          
+          return {
+            category: cat.key,
+            categoryName: cat.name,
+            currentLimit,
+            avgSpent,
+            suggestedLimit,
+            reason,
+          };
+        }).filter(s => s.currentLimit > 0 || s.avgSpent > 0);
+      },
+
+      applyNextMonthSuggestions: async () => {
+        const suggestions = get().generateNextMonthSuggestions();
+        const now = new Date();
+        const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+        const nextMonthKey = getMonthKey(nextMonth);
+        
+        const existingNextBudgets = get().budgets.filter(b => b.month === nextMonthKey);
+        if (existingNextBudgets.length > 0) {
+          if (!confirm('下月已有预算设置，是否覆盖？')) {
+            return;
+          }
+          const remaining = get().budgets.filter(b => b.month !== nextMonthKey);
+          await budgetStorage.setAll(remaining);
+          set({ budgets: remaining });
+        }
+        
+        const newBudgets: Budget[] = suggestions.map(s => ({
+          id: generateId(),
+          category: s.category,
+          limit: s.suggestedLimit,
+          spent: 0,
+          period: 'monthly',
+          month: nextMonthKey,
+          createdAt: new Date().toISOString(),
+        }));
+        
+        const allBudgets = [...get().budgets, ...newBudgets];
+        await budgetStorage.setAll(allBudgets);
+        set({ budgets: allBudgets, currentMonth: nextMonthKey });
       },
     }),
     {

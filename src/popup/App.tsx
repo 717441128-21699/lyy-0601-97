@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Wallet, Plus, Receipt, Clock, ExternalLink, Settings } from 'lucide-react';
+import { Wallet, Plus, Receipt, Clock, ExternalLink, Settings, Heart, Bell, ListChecks } from 'lucide-react';
 import { BudgetRing } from '../shared/components/BudgetRing';
 import { ProgressBar } from '../shared/components/ProgressBar';
 import { useBudgetStore, useTotalBudget } from '../shared/store/budgetStore';
@@ -120,7 +120,7 @@ const App: React.FC = () => {
 
         <div className="grid grid-cols-3 gap-3 animate-stagger animate-stagger-2">
           <button
-            onClick={() => openOptions('pending')}
+            onClick={() => openOptions('records')}
             className="flex flex-col items-center gap-2 p-4 bg-white rounded-xl border border-slate-200
                        hover:border-primary-300 hover:shadow-md transition-all duration-200 group"
           >
@@ -128,7 +128,7 @@ const App: React.FC = () => {
                             flex items-center justify-center group-hover:scale-110 transition-transform">
               <Plus size={22} className="text-primary-600" />
             </div>
-            <span className="text-xs font-medium text-slate-600">快速记账</span>
+            <span className="text-xs font-medium text-slate-600">消费记录</span>
           </button>
           
           <button
@@ -152,7 +152,43 @@ const App: React.FC = () => {
                             flex items-center justify-center group-hover:scale-110 transition-transform">
               <Receipt size={22} className="text-success-600" />
             </div>
-            <span className="text-xs font-medium text-slate-600">查看报表</span>
+            <span className="text-xs font-medium text-slate-600">月度报表</span>
+          </button>
+
+          <button
+            onClick={() => openOptions('wishlist')}
+            className="flex flex-col items-center gap-2 p-4 bg-white rounded-xl border border-slate-200
+                       hover:border-pink-300 hover:shadow-md transition-all duration-200 group"
+          >
+            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-pink-100 to-pink-200
+                            flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Heart size={22} className="text-pink-600" />
+            </div>
+            <span className="text-xs font-medium text-slate-600">愿望清单</span>
+          </button>
+          
+          <button
+            onClick={() => openOptions('budget')}
+            className="flex flex-col items-center gap-2 p-4 bg-white rounded-xl border border-slate-200
+                       hover:border-purple-300 hover:shadow-md transition-all duration-200 group"
+          >
+            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-purple-100 to-purple-200
+                            flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Wallet size={22} className="text-purple-600" />
+            </div>
+            <span className="text-xs font-medium text-slate-600">预算设置</span>
+          </button>
+          
+          <button
+            onClick={() => openOptions('settings')}
+            className="flex flex-col items-center gap-2 p-4 bg-white rounded-xl border border-slate-200
+                       hover:border-orange-300 hover:shadow-md transition-all duration-200 group"
+          >
+            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-orange-100 to-orange-200
+                            flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Bell size={22} className="text-orange-600" />
+            </div>
+            <span className="text-xs font-medium text-slate-600">提醒规则</span>
           </button>
         </div>
 
