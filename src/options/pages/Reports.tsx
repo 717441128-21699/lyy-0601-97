@@ -1,0 +1,231 @@
+import React, { useState, useMemo } from 'react';
+import { ChevronLeft, ChevronRight, Download, AlertTriangle } from 'lucide-react';
+import { CategoryIcon } from '../../shared/components/CategoryIcon';
+import { ProgressBar } from '../../shared/components/ProgressBar';
+import { useRecordsStore } from '../../shared/store/recordsStore';
+import { useBudgetStore } from '../../shared/store/budgetStore';
+import { formatCurrency } from '../../shared/utils/calculator';
+import { CATEGORIES } from '../../shared/constants/categories';
+import type { Category } from '../../shared/types';
+
+const Reports: React.FC = () => {
+  const { records, getMonthlySummary, exportToCSV } = useRecordsStore();
+  const { budgets } = useBudgetStore();
+  const [currentDate, setCurrentDate] = useState(new Date());
+
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
+  const summary = useMemo(() => getMonthlySummary(year, month), [year, month, getMonthlySummary]);
+
+  const prevMonth = () => {
+    setCurrentDate(new Date(year, month - 1, 1));
+  };
+
+  const nextMonth = () => {
+    const next = new Date(year, month + 1, 1);
+    if (next <= new Date()) {
+      setCurrentDate(next);
+    }
+  };
+
+  const categoryData = useMemo(() => {
+    return CATEGORIES.map(cat => ({
+      ...cat,
+      spent: summary.categoryBreakdown[cat.key] || 0,
+      budget: budgets.find(b => b.category === cat.key)?.limit || 0,
+    })).filter(c => c.spent > 0 || c.budget > 0).sort((a, b) => b.spent - a.spent);
+  }, [summary, budgets]);
+
+  const maxSpent = Math.max(...categoryData.map(c => c.spent), 1);
+  const totalSpent = summary.totalSpent;
+  const totalBudget = summary.totalBudget || 1;
+
+  const dailyData = useMemo(() => {
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    return Array.from({ length: daysInMonth }, (_, i) => {
+      const day = i + 1;
+      const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return { day, spent: summary.dailySpending[dateKey] || 0 };
+    });
+  }, [summary, year, month]);
+
+  const maxDaily = Math.max(...dailyData.map(d => d.spent), 1);
+
+  const monthRecords = useMemo(() => {
+    return records.filter(r => {
+      const date = new Date(r.date);
+      return date.getFullYear() === year && date.getMonth() === month;
+    }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [records, year, month]);
+
+  const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={prevMonth}
+            className="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <h2 className="text-xl font-bold text-slate-800 font-display">
+            {year}年 {monthNames[month]}
+          </h2>
+          <button
+            onClick={nextMonth}
+            disabled={month === new Date().getMonth() && year === new Date().getFullYear()}
+            className="p-2 rounded-lg hover:bg-slate-100 transition-colors text-slate-600 disabled:opacity-30"
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
+        <button
+          onClick={() => exportToCSV(monthRecords)}
+          className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg
+                     hover:bg-primary-700 transition-colors shadow-sm hover:shadow-md"
+        >
+          <Download size={18} />
+          导出报表
+        </button>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="card p-5 bg-gradient-to-br from-primary-50 to-primary-100/50">
+          <p className="text-sm text-primary-600 mb-1">总支出</p>
+          <p className="text-3xl font-bold font-mono text-primary-800">
+            {formatCurrency(totalSpent)}
+          </p>
+          <p className="text-xs text-primary-500 mt-2">共 {monthRecords.length} 笔消费</p>
+        </div>
+        <div className="card p-5 bg-gradient-to-br from-success-50 to-success-100/50">
+          <p className="text-sm text-success-600 mb-1">总预算</p>
+          <p className="text-3xl font-bold font-mono text-success-700">
+            {formatCurrency(totalBudget)}
+          </p>
+          <p className="text-xs text-success-500 mt-2">
+            剩余 {formatCurrency(Math.max(0, totalBudget - totalSpent))}
+          </p>
+        </div>
+        <div className={`card p-5 ${summary.overspentCategories.length > 0 ? 'bg-gradient-to-br from-danger-50 to-danger-100/50' : 'bg-gradient-to-br from-slate-50 to-slate-100/50'}`}>
+          <p className={`text-sm mb-1 ${summary.overspentCategories.length > 0 ? 'text-danger-600' : 'text-slate-600'}`}>
+            超支类别
+          </p>
+          <p className={`text-3xl font-bold font-mono ${summary.overspentCategories.length > 0 ? 'text-danger-600' : 'text-slate-700'}`}>
+            {summary.overspentCategories.length}
+          </p>
+          <p className={`text-xs mt-2 ${summary.overspentCategories.length > 0 ? 'text-danger-500' : 'text-slate-500'}`}>
+            {summary.overspentCategories.length > 0 ? '需要注意控制消费' : '消费状况良好'}
+          </p>
+        </div>
+      </div>
+
+      {summary.overspentCategories.length > 0 && (
+        <div className="card p-4 bg-danger-50 border-danger-200 flex items-start gap-3">
+          <AlertTriangle className="text-danger-500 flex-shrink-0 mt-0.5" size={20} />
+          <div>
+            <p className="font-medium text-danger-800">超支提醒</p>
+            <p className="text-sm text-danger-600">
+              以下类别已超支：
+              {summary.overspentCategories.map(cat => CATEGORIES.find(c => c.key === cat)?.name).join('、')}
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="card p-6">
+        <h3 className="text-lg font-semibold text-slate-800 mb-4">品类消费分析</h3>
+        <div className="space-y-4">
+          {categoryData.map((cat, index) => (
+            <div key={cat.key} className="flex items-center gap-4" style={{ animationDelay: `${index * 0.05}s` }}>
+              <CategoryIcon category={cat.key as Category} size={20} showBackground />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-sm font-medium text-slate-700">{cat.name}</span>
+                  <span className="text-sm font-mono text-slate-600">
+                    {formatCurrency(cat.spent)}
+                    {cat.budget > 0 && <span className="text-slate-400"> / {formatCurrency(cat.budget)}</span>}
+                  </span>
+                </div>
+                {cat.budget > 0 ? (
+                  <ProgressBar value={cat.spent} max={cat.budget} showLabel={false} height={6} />
+                ) : (
+                  <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-primary-500 rounded-full transition-all duration-500"
+                      style={{ width: `${(cat.spent / maxSpent) * 100}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          {categoryData.length === 0 && (
+            <div className="text-center py-8 text-slate-500">
+              本月暂无消费记录
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="card p-6">
+        <h3 className="text-lg font-semibold text-slate-800 mb-4">每日消费趋势</h3>
+        <div className="flex items-end gap-1 h-40 px-2">
+          {dailyData.map((day, index) => (
+            <div key={index} className="flex-1 flex flex-col items-center gap-1">
+              <div
+                className={`w-full rounded-t transition-all duration-500 ${
+                  day.spent > maxDaily * 0.8 ? 'bg-danger-400' :
+                  day.spent > maxDaily * 0.5 ? 'bg-warning-400' : 'bg-primary-400'
+                }`}
+                style={{
+                  height: `${Math.max((day.spent / maxDaily) * 100, day.spent > 0 ? 4 : 0)}%`,
+                  animationDelay: `${index * 0.02}s`,
+                }}
+                title={`${day.day}日: ${formatCurrency(day.spent)}`}
+              />
+              <span className="text-[10px] text-slate-400">
+                {day.day % 5 === 0 || day.day === dailyData.length ? day.day : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card p-6">
+        <h3 className="text-lg font-semibold text-slate-800 mb-4">消费明细</h3>
+        <div className="space-y-2 max-h-80 overflow-y-auto">
+          {monthRecords.map((record, index) => {
+            const catInfo = CATEGORIES.find(c => c.key === record.category)!;
+            return (
+              <div
+                key={record.id}
+                className="flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors"
+                style={{ animationDelay: `${index * 0.02}s` }}
+              >
+                <CategoryIcon category={record.category} size={18} showBackground />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-700 truncate">{record.name}</p>
+                  <p className="text-xs text-slate-500">
+                    {new Date(record.date).toLocaleDateString('zh-CN')} · {catInfo.name}
+                  </p>
+                </div>
+                <span className="text-sm font-mono font-semibold text-slate-700">
+                  -{formatCurrency(record.amount)}
+                </span>
+              </div>
+            );
+          })}
+          {monthRecords.length === 0 && (
+            <div className="text-center py-8 text-slate-500">
+              本月暂无消费记录
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Reports;
